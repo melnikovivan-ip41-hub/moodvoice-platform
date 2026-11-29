@@ -21,14 +21,14 @@ public class AudioProcessingService {
     @Async
     public void processAudioAsync(Long recordId, byte[] audioBytes, String originalFilename) {
         try {
-            VoiceRecord record = voiceRecordRepository.findById(recordId).orElse(null);
-            if (record == null) return;
-
             MlAnalysisResponse mlResult = mlServiceClient.analyzeAudio(audioBytes, originalFilename);
 
             if (mlResult == null) {
                 throw new RuntimeException("ML-сервіс повернув порожню відповідь");
             }
+
+	    VoiceRecord record = voiceRecordRepository.findById(recordId).orElse(null);
+            if (record == null) return;
 
             record.setTranscription(mlResult.transcript());
             record.setMoodType(mlResult.overall_mood());

@@ -2,7 +2,7 @@ import re
 from typing import Dict, List, Optional, Tuple
 from transformers import pipeline
 
-MODEL_NAME = "MoritzLaurer/mDeBERTa-v3-base-mnli-xnli"
+MODEL_NAME = "MoritzLaurer/multilingual-MiniLMv2-L6-mnli-xnli"
 
 # Описания 4 базовых состояний для Zero-Shot NLI на украинском
 LABEL_TO_CORE = {
