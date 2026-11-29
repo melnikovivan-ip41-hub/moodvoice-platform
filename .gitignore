@@ -21,3 +21,8 @@ ml-service/data/
 .DS_Store
 Thumbs.db
 uploads/
+
+ml-service/models/text_emotion_model/
+ml-service/models/text_emotion_model_xlmr/
+ml-service/tmp_text_checkpoints*/
+ml-service/venv/

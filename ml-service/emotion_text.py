@@ -1,22 +1,17 @@
+import os
 import re
 from typing import Dict, List, Optional, Tuple
 from transformers import pipeline
 
-MODEL_NAME = "MoritzLaurer/multilingual-MiniLMv2-L6-mnli-xnli"
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+MODEL_PATH = os.getenv(
+    "TEXT_MODEL_PATH",
+    os.path.join(BASE_DIR, "models", "text_emotion_model_xlmr"),
+)
 
-# Описания 4 базовых состояний для Zero-Shot NLI на украинском
-LABEL_TO_CORE = {
-    "спокій, затишок, врівноваженість і відпочинок": "calm",
-    "радість, щастя, вдячність і задоволення": "joy",
-    "сум, втому, пригніченість і розчарування": "sadness",
-    "стрес, тривогу, роздратування і злість": "stress",
-}
-
-CANDIDATE_LABELS = list(LABEL_TO_CORE.keys())
-HYPOTHESIS_TEMPLATE = "У цьому тексті людина відчуває {}."
 CORE_ORDER = ("calm", "joy", "sadness", "stress")
 
-# Контрастные связки: с них всегда начинаем отдельный фрагмент, чтобы NLI не зануляла предыдущую эмоцию
+# Контрастні зв'язки: з них завжди починаємо окремий фрагмент
 CONTRAST_START_RE = re.compile(
     r"^(?:але|проте|однак|хоча|зате|натомість|втім|та\s+все\s+ж)\b",
     re.IGNORECASE,
@@ -58,11 +53,15 @@ _classifier = None
 def get_text_classifier():
     global _classifier
     if _classifier is None:
-        print(f"Завантаження NLP-моделі {MODEL_NAME}...")
+        print(f"Завантаження донавченої NLP-моделі з {MODEL_PATH}...")
         _classifier = pipeline(
-            "zero-shot-classification",
-            model=MODEL_NAME,
+            "text-classification",
+            model=MODEL_PATH,
+            tokenizer=MODEL_PATH,
+            top_k=None,
             device=-1,
+            truncation=True,
+            max_length=160,
         )
         print("NLP-модель готова.")
     return _classifier
@@ -77,7 +76,7 @@ def detect_crisis(text: str) -> Tuple[bool, Optional[str]]:
 
 
 def _split_into_chunks(text: str, max_chars: int = 220) -> List[str]:
-    """Разбивает длинный монолог на смысловые фрагменты с разрывом по контрастным связкам."""
+    """Розбиває довгий монолог на смислові фрагменти з розривом по контрастних зв'язках."""
     cleaned = text.strip()
     sentences = [
         s.strip()
@@ -110,18 +109,15 @@ def _split_into_chunks(text: str, max_chars: int = 220) -> List[str]:
 
 
 def _score_single_chunk(clf, chunk: str) -> Tuple[Dict[str, float], float]:
-    result = clf(
-        chunk,
-        candidate_labels=CANDIDATE_LABELS,
-        hypothesis_template=HYPOTHESIS_TEMPLATE,
-        multi_label=True,
-    )
+    result = clf(chunk)
+    if isinstance(result, list) and result and isinstance(result[0], list):
+        result = result[0]
 
     raw_scores = {k: 0.0 for k in CORE_ORDER}
-    for label, score in zip(result["labels"], result["scores"]):
-        core_key = LABEL_TO_CORE.get(label)
-        if core_key:
-            raw_scores[core_key] = float(score)
+    for item in result:
+        label = item["label"].lower()
+        if label in raw_scores:
+            raw_scores[label] = float(item["score"])
 
     raw_max = max(raw_scores.values())
     total = sum(raw_scores.values())
@@ -134,10 +130,10 @@ def _score_single_chunk(clf, chunk: str) -> Tuple[Dict[str, float], float]:
 
 def analyze_text_emotions(text: str) -> Tuple[Dict[str, float], float, bool]:
     """
-    Возвращает:
-      - словарь вероятностей по 4 классам (сумма = 1.0)
-      - confidence (уверенность в доминирующей эмоции)
-      - is_low_confidence (True, если текста нет или модель не уверена)
+    Повертає:
+    - словник ймовірностей по 4 класах (сума = 1.0)
+    - confidence (впевненість у домінуючій емоції)
+    - is_low_confidence (True, якщо тексту немає або модель не впевнена)
     """
     if not text or len(text.strip()) < 3:
         return {"calm": 1.0, "joy": 0.0, "sadness": 0.0, "stress": 0.0}, 0.0, True
