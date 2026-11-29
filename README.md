@@ -13,13 +13,24 @@
 - **Демо-режим для гостя:** можливість протестувати голосовий запис та отримати AI-аналіз без реєстрації (`POST /api/audio/demo`) — аудіо та результати не зберігаються в БД чи на диску.
 - **Гібридний AI-аналіз емоцій:**
   - розпізнавання українського та англійського мовлення через **Whisper (`whisper-large-v3`)**;
-  - класифікація тексту за допомогою **multilingual-MiniLMv2** (`MoritzLaurer/multilingual-MiniLMv2-L6-mnli-xnli`);
+  - класифікація тексту за допомогою донавченої багатомовної моделі **XLM-RoBERTa (`xlm-roberta-base`)** на датасеті **GoEmotions** (**Weighted F1 = 80.06%**, скрипт навчання `train_text_model.py`);
   - акустичний аналіз інтонації (MFCC + власна нейромережа **PyTorch**, навчена скриптом `train_audio_model.py`);
   - об'єднання результатів через адаптивний **Late Fusion** за 4 категоріями: *Спокій*, *Радість*, *Сум*, *Стрес / Тривога*.
 - **Виявлення змішаних і кризових станів:** автоматичне попередження при низькій впевненості моделі та відображення контактів екстреної психологічної підтримки (**7333**, **0 800 500 335**) у разі детекції кризових маркерів.
 - **Візуалізація та аналітика:** генерація унікального арту настрою, AI-рефлексія, графік динаміки емоцій (**Chart.js**) з перемиканням періодів (**7 днів / 30 днів / Усі**), **календар настрою** (середня домінуюча емоція дня), зведені показники (всього записів, серія днів, за 7 днів), повнотекстовий пошук за транскрипціями та фільтрація архіву.
 - **Безпека, згода та GDPR:** автентифікація через **JWT з ротацією refresh-токенів** (access — 1 год, refresh — 7 днів), хешування паролів **BCrypt**, рольовий доступ **RBAC** (`USER`, `ADMIN`), явна згода користувача при реєстрації та перед першим записом, можливість повного безповоротного видалення акаунту разом із зашифрованими аудіозаписами.
 - **Адмін-панель:** анонімна агрегована статистика емоцій системи, лічильник кризових записів, керування користувачами (блокування / розблокування). Адміністратор не має доступу до особистих аудіозаписів та транскрипцій користувачів.
+
+---
+
+## Результати донавчання NLP-моделі (GoEmotions)
+
+Для вибору оптимальної текстової моделі було проведено порівняльне донавчання двох багатомовних трансформерів на очищеній вибірці датасету **GoEmotions** (4 класи):
+
+| Модель | Weighted F1 | Macro F1 | calm | joy | sadness | stress |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| `multilingual-MiniLMv2-L6-mnli-xnli` | 75.81% | 74.77% | 70.25% | 86.84% | 71.78% | 70.22% |
+| **`xlm-roberta-base` (у продакшні)** | **80.06%** | **79.73%** | **74.11%** | **87.42%** | **78.48%** | **78.89%** |
 
 ---
 
@@ -46,7 +57,7 @@ Browser (http://localhost:3000)
                │ (@Async background) └───────────────────────────────┘
                ▼
 ┌──────────────────────────────┐
-│  moodvoice-ml (FastAPI)      │  Groq Whisper API + multilingual-MiniLMv2 + PyTorch (MFCC) + Art
+│  moodvoice-ml (FastAPI)      │  Groq Whisper API + xlm-roberta-base (fine-tuned) + PyTorch (MFCC) + Art
 └──────────────────────────────┘
 ```
 
@@ -79,8 +90,9 @@ MoodvoiceCourse/
 │   ├── emotion_text.py
 │   ├── emotion_audio.py
 │   ├── mood_art.py
+│   ├── train_text_model.py  # Скрипт донавчання NLP-моделі (xlm-roberta-base на GoEmotions)
 │   ├── train_audio_model.py # Скрипт навчання акустичної PyTorch-моделі (RAVDESS + TESS)
-│   ├── models/              # Збережені ваги акустичної моделі
+│   ├── models/              # Збережені ваги акустичної та NLP-моделей
 │   ├── requirements.txt
 │   ├── Dockerfile
 │   └── .dockerignore
@@ -100,7 +112,7 @@ MoodvoiceCourse/
 ### 1. Клонування репозиторію та налаштування `.env`
 
 ```bash
-git clone [https://github.com/melnikovivan-ip41-hub/moodvoice-platform](https://github.com/melnikovivan-ip41-hub/moodvoice-platform)
+git clone https://github.com/melnikovivan-ip41-hub/moodvoice-platform
 cd moodvoice-platform
 cp .env.example .env
 ```
@@ -110,7 +122,7 @@ cp .env.example .env
 ```properties
 POSTGRES_PASSWORD=postgres
 OPENAI_API_KEY=your_groq_api_key_here
-OPENAI_BASE_URL=[https://api.groq.com/openai/v1](https://api.groq.com/openai/v1)
+OPENAI_BASE_URL=https://api.groq.com/openai/v1
 WHISPER_MODEL=whisper-large-v3
 AES_SECRET_KEY=TW9vZFZvaWNlMjAyNlNlY3VyZUFFUzI1NktleUZvckF1ZGlvIQ==
 JWT_SECRET=TW9vZFZvaWNlMjAyNkpXVFNlY3JldEtleUZvckF1dGhlbnRpY2F0aW9uIQ==
@@ -119,15 +131,27 @@ CLOUDINARY_API_KEY=
 CLOUDINARY_API_SECRET=
 ```
 
-### 2. Збірка та запуск
+### 2. Підготовка ваг NLP-моделі
+
+Оскільки ваги донавченої `xlm-roberta-base` (~1 ГБ) не зберігаються в Git, перед першим запуском згенеруйте їх локально (потрібен Python + PyTorch):
+
+```bash
+cd ml-service
+python train_text_model.py
+cd ..
+```
+
+Скрипт збереже готову модель у `ml-service/models/text_emotion_model_xlmr/`.
+
+### 3. Збірка та запуск
 
 ```bash
 docker compose up --build -d
 ```
 
-> **Примітка:** перша збірка триває ~3–5 хвилин (встановлення залежностей Maven/PyTorch та завантаження ваг `multilingual-MiniLMv2` у постійний том `hf_cache`). Подальші запуски командою `docker compose up -d` займають ~15–20 секунд.
+> **Примітка:** перша збірка триває ~3–5 хвилин (встановлення залежностей Maven/PyTorch). Подальші запуски командою `docker compose up -d` займають ~15–20 секунд.
 
-### 3. Доступ до застосунку
+### 4. Доступ до застосунку
 
 - **Вебінтерфейс:** `http://localhost:3000`
 - **Backend API:** `http://localhost:8080`
