@@ -1,3 +1,4 @@
+import math
 import os
 import re
 from typing import Dict, List, Optional, Tuple
@@ -11,9 +12,19 @@ MODEL_PATH = os.getenv(
 
 CORE_ORDER = ("calm", "joy", "sadness", "stress")
 
-# Контрастні зв'язки: з них завжди починаємо окремий фрагмент
+CONTRAST_WORDS = (
+    r"але|проте|однак|хоча|зате|натомість|втім|та\s+все\s+ж|"
+    r"но|однако|хотя|зато|впрочем"
+)
+
+# Контрастні зв'язки (UA + RU): з них завжди починаємо окремий фрагмент
 CONTRAST_START_RE = re.compile(
-    r"^(?:але|проте|однак|хоча|зате|натомість|втім|та\s+все\s+ж)\b",
+    rf"^(?:{CONTRAST_WORDS})\b",
+    re.IGNORECASE,
+)
+
+SPLIT_RE = re.compile(
+    rf"(?<=[.!?…])\s+|(?=\b(?:{CONTRAST_WORDS})\b)",
     re.IGNORECASE,
 )
 
@@ -26,6 +37,7 @@ MOOD_LABELS_UK = {
 
 CRISIS_PATTERNS = [
     r"не\s+хочу\s+жити",
+    r"хочу\s+померти",
     r"покінчити\s+з\s+собою",
     r"накласти\s+на\s+себе\s+руки",
     r"суїцид",
@@ -33,6 +45,12 @@ CRISIS_PATTERNS = [
     r"немає\s+сенсу\s+жити",
     r"вбити\s+себе",
     r"заподіяти\s+собі\s+шкод",
+    r"не\s+хочу\s+жить",
+    r"хочу\s+умереть",
+    r"покончить\s+с\s+собой",
+    r"суицид",
+    r"самоубийств",
+    r"убить\s+себя",
     r"kill\s+myself",
     r"end\s+my\s+life",
     r"want\s+to\s+die",
@@ -78,14 +96,7 @@ def detect_crisis(text: str) -> Tuple[bool, Optional[str]]:
 def _split_into_chunks(text: str, max_chars: int = 220) -> List[str]:
     """Розбиває довгий монолог на смислові фрагменти з розривом по контрастних зв'язках."""
     cleaned = text.strip()
-    sentences = [
-        s.strip()
-        for s in re.split(
-            r"(?<=[.!?…])\s+|(?=\b(?:Але|Проте|Однак|Хоча|Зате|Втім)\b)",
-            cleaned,
-        )
-        if s.strip()
-    ]
+    sentences = [s.strip() for s in SPLIT_RE.split(cleaned) if s.strip()]
     if len(sentences) <= 1:
         return [cleaned]
 
@@ -147,7 +158,8 @@ def analyze_text_emotions(text: str) -> Tuple[Dict[str, float], float, bool]:
 
     for chunk in chunks:
         chunk_probs, chunk_peak = _score_single_chunk(clf, chunk)
-        weight = float(max(len(chunk), 1))
+        # Вага враховує згладжену довжину та силу емоції (chunk_peak^2)
+        weight = math.sqrt(max(len(chunk), 1)) * (max(chunk_peak, 0.1) ** 2)
         for k in CORE_ORDER:
             weighted_sum[k] += chunk_probs[k] * weight
         total_weight += weight
