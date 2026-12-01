@@ -7,7 +7,7 @@ from transformers import pipeline
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 MODEL_PATH = os.getenv(
     "TEXT_MODEL_PATH",
-    os.path.join(BASE_DIR, "models", "text_emotion_model_xlmr"),
+    os.path.join(BASE_DIR, "models", "text_emotion_model_xlmr_v2"),
 )
 
 CORE_ORDER = ("calm", "joy", "sadness", "stress")
@@ -56,6 +56,12 @@ CRISIS_PATTERNS = [
     r"want\s+to\s+die",
     r"suicide",
     r"self[- ]?harm",
+    r"не\s+хочеться\s+жити",
+    r"не\s+бачу\s+сенсу\s+жити",
+    r"немає\s+сенсу\s+в\s+житті",
+    r"не\s+хочется\s+жить",
+    r"не\s+вижу\s+смысла\s+жить",
+    r"нет\s+смысла\s+жить",
 ]
 
 CRISIS_SUPPORT_MESSAGE = (

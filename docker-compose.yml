@@ -23,6 +23,7 @@ services:
       OPENAI_API_KEY: ${OPENAI_API_KEY}
       OPENAI_BASE_URL: ${OPENAI_BASE_URL:-https://api.groq.com/openai/v1}
       WHISPER_MODEL: ${WHISPER_MODEL:-whisper-large-v3}
+      TEXT_MODEL_PATH: ${TEXT_MODEL_PATH:-/app/models/text_emotion_model_xlmr_v2}
     volumes:
       - hf_cache:/root/.cache/huggingface
 
