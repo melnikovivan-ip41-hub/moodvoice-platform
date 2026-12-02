@@ -375,7 +375,12 @@ function validatePassword(password) {
 const MAX_RECORDING_SECONDS = 300; // 5 хвилин
 
 async function startAudioRecording() {
-    if (!localStorage.getItem('recordingConsentAccepted')) {
+    const userEmail = (localStorage.getItem('userEmail') || 'guest').toLowerCase();
+    const consentKey = isDemoMode
+        ? 'recordingConsentAccepted_demo'
+        : `recordingConsentAccepted_${userEmail}`;
+
+    if (!localStorage.getItem(consentKey)) {
         const agreed = await showCustomConfirm(
             "Ваш голос буде зашифровано (AES-256) та передано на AI-аналіз. Результати не є медичним діагнозом. Продовжити?",
             "Згода на запис аудіо",
@@ -385,7 +390,7 @@ async function startAudioRecording() {
             showScreen('dashboard-screen');
             return;
         }
-        localStorage.setItem('recordingConsentAccepted', 'true');
+        localStorage.setItem(consentKey, 'true');
     }
 
     audioChunks = [];
@@ -1303,6 +1308,10 @@ async function deleteOwnAccount() {
         const data = await response.json();
 
         if (response.ok && data.status === "success") {
+            const deletedEmail = (localStorage.getItem('userEmail') || '').toLowerCase();
+            if (deletedEmail) {
+                localStorage.removeItem(`recordingConsentAccepted_${deletedEmail}`);
+            }
             clearAuthSession();
             showNotification(data.message || "Акаунт видалено", "success");
             showScreen('landing-screen');
