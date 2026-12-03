@@ -40,6 +40,9 @@ public class AudioController {
     @Autowired
     private VoiceRecordRepository voiceRecordRepository;
 
+    @Autowired
+    private com.moodvoice.api.repository.UserRepository userRepository;
+
     @Autowired(required = false)
     private Cloudinary cloudinary;
 
@@ -91,6 +94,7 @@ public class AudioController {
             VoiceRecord record = new VoiceRecord(email, encryptedFilePath.toString(), file.getSize());
             record.setCloudinaryPublicId(null);
             record.setStatus("PENDING");
+            userRepository.findByEmail(email).ifPresent(record::setUser);
 
             VoiceRecord saved = voiceRecordRepository.save(record);
 
